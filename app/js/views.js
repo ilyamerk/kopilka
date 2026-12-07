@@ -32,6 +32,7 @@ import {
 import { biometricName, webauthnSupported } from './lock.js';
 import { state } from './state.js';
 import { html, raw } from './ui.js';
+import { budgetCard, isDemo } from './experience.js';
 
 const money = (kop, opts) => formatMoney(kop, opts);
 // В сводках копейки только мешают — округляем до рубля
@@ -81,6 +82,8 @@ export function renderList() {
         <div class="kpi"><div class="kpi-label">Остаток</div><div class="kpi-value num ${s.balance < 0 ? 'neg' : ''}">${rub(s.balance, { sign: true })}</div></div>
       </div>
     </div>
+    ${budgetCard(settings.budgets?.[ui.month], s.expense)}
+    ${!isDemo && !liveCount ? html`<button type="button" class="btn block demo-link" data-action="demo">Попробовать на примере</button>` : ''}
     ${backupDue ? html`
       <div class="banner">
         <span>Данные живут только на этом устройстве. Сохрани копию или включи синхронизацию.</span>
@@ -324,6 +327,7 @@ function syncStatus() {
 
 export function renderSettings(build) {
   const { settings, sync } = state;
+  if (isDemo) return html`<div class="card"><h2>Демонстрационный режим</h2><p>Все изменения временные. Настройки защиты, синхронизация и резервные копии личных данных здесь недоступны.</p><button class="btn primary block" type="button" data-action="demo-exit">Вернуться к моим данным</button></div><button class="btn block" type="button" data-action="safety">Как устроена безопасность</button>`;
   const bioSupported = webauthnSupported();
   const recurring = recurringSummary(state.data.recurring);
   const presetCount = state.data.presets.filter((p) => !p.deleted).length;
@@ -334,6 +338,15 @@ export function renderSettings(build) {
     [900, 'через 15 мин'],
   ];
   return html`
+    <h3 class="section-title">MONETA</h3>
+    <div class="group">
+      <button type="button" class="item" data-action="welcome"><span>Как пользоваться MONETA</span><span class="hint">›</span></button>
+      <button type="button" class="item" data-action="demo"><span>Попробовать на примере</span><span class="hint">›</span></button>
+      <button type="button" class="item" data-action="safety"><span>Безопасность и данные</span><span class="hint">›</span></button>
+      <button type="button" class="item" data-action="shared"><span>Совместные накопления</span><span class="hint">›</span></button>
+      <button type="button" class="item" data-action="reminders"><span>Напоминания о целях</span><span class="hint">${settings.goalReminders ? 'Включены' : 'Выключены'}</span></button>
+      <a class="item feedback-link" href="https://github.com/ilyamerk/kopilka/issues/new" target="_blank" rel="noopener noreferrer"><span>Предложить улучшение</span><span class="hint">↗</span></a>
+    </div><p class="note">Обратная связь: публичная форма GitHub, нужен аккаунт. Не указывай личные финансовые данные.</p>
     <h3 class="section-title">Категории</h3>
     <div class="group">
       <button type="button" class="item" data-action="categories" data-type="expense"><span>🛒 Категории расходов</span><span class="hint">›</span></button>

@@ -16,6 +16,9 @@ import {
 import { loadState, onChange, runRecurring, runSync, saveSettings, startSyncLoop, state, wipeDevice } from './state.js';
 import { $, $$, confirmDialog, html, initSheet, initTooltips, toast } from './ui.js';
 import { renderDebts, renderList, renderSettings, renderStats } from './views.js';
+import { isDemo, demoUrl } from './experience.js';
+import { openWelcome, openBudget, openSafety } from './extras.js';
+import { openShared } from './shared.js';
 
 // При деплое заменяется на хэш коммита (см. .github/workflows/pages.yml)
 const BUILD = '__BUILD__';
@@ -159,9 +162,14 @@ const actions = {
   'goal-new'() {
     openGoalForm();
   },
-  'goals-demo'() {
-    fillGoalsDemo();
-  },
+  'goals-demo'() { location.href = demoUrl('goals'); },
+  'demo'() { location.href = demoUrl(); },
+  'demo-exit'() { location.href = location.pathname; },
+  welcome() { openWelcome(); },
+  budget() { openBudget(); },
+  safety() { openSafety(); },
+  shared() { if (!isDemo) openShared(); },
+  reminders() { saveSettings({ goalReminders: !state.settings.goalReminders }); },
   export(el) {
     openExportSheet({ format: el.dataset.format });
   },
@@ -269,9 +277,16 @@ async function boot() {
     return;
   }
   onChange(render);
+  if (isDemo) {
+    state.ui.tab = new URLSearchParams(location.search).get('tab') === 'goals' ? 'goals' : 'list';
+    $('#demoNotice').hidden = false;
+  }
   initAutoLock(lock);
   if (state.settings.pin) lock();
-  else renderNow();
+  else {
+    renderNow();
+    if (!isDemo && !state.settings.welcomed && !state.data.transactions.some(t => !t.deleted) && !state.data.goals.some(g => !g.deleted)) openWelcome();
+  }
   if (migrated.length) toast(`Перенесли данные: ${migrated.join(' и ')} ✓`, { ms: 6000 });
   await recordRecurring();
   // Новый день мог наступить, пока приложение было открыто или свёрнуто

@@ -4,6 +4,7 @@ import { migrateLegacy } from './migrate.js';
 import { kv, requestPersistence } from './store.js';
 import { createGitHubClient, deviceName, syncOnce } from './sync.js';
 import { toast } from './ui.js';
+import { demoData, isDemo } from './experience.js';
 
 const DEFAULT_SETTINGS = {
   pin: null, // { salt, hash, iterations }
@@ -13,6 +14,10 @@ const DEFAULT_SETTINGS = {
   sync: null, // { repo, token }
   lastSyncAt: null,
   lastBackupAt: null,
+  welcomed: false,
+  budgets: {},
+  goalReminders: false,
+  shared: null,
 };
 
 export const state = {
@@ -36,7 +41,7 @@ export const onChange = (fn) => listeners.add(fn);
 export const emit = () => listeners.forEach((fn) => fn());
 
 // Вкладки одного браузера узнают об изменениях друг друга
-const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('moneta') : null;
+const channel = !isDemo && typeof BroadcastChannel === 'function' ? new BroadcastChannel('moneta') : null;
 if (channel) {
   channel.onmessage = async ({ data: what }) => {
     if (what === 'data') state.data = normalizeData(await kv.get('data'));
@@ -47,6 +52,11 @@ if (channel) {
 
 // Возвращает, откуда перенесли данные при первом запуске (для подсказки)
 export async function loadState() {
+  if (isDemo) {
+    state.data = demoData();
+    state.settings = { ...DEFAULT_SETTINGS, welcomed: true, goalReminders: true, budgets: { [monthKey(todayISO())]: 3500000 } };
+    return [];
+  }
   let [data, settings] = await Promise.all([kv.get('data'), kv.get('settings')]);
   let sources = [];
   if (!data && !settings) {
@@ -65,6 +75,7 @@ export async function loadState() {
 }
 
 async function saveData() {
+  if (isDemo) return;
   try {
     await kv.set('data', state.data);
     channel?.postMessage('data');
@@ -76,6 +87,7 @@ async function saveData() {
 
 export async function saveSettings(patch) {
   Object.assign(state.settings, patch);
+  if (isDemo) { emit(); return; }
   await kv.set('settings', state.settings);
   channel?.postMessage('settings');
   emit();
@@ -90,7 +102,7 @@ async function commit() {
   emit();
   await saveData();
   scheduleSync(1500);
-  requestPersistence();
+  if (!isDemo) requestPersistence();
 }
 
 export async function put(collection, record) {
@@ -140,6 +152,7 @@ export async function runRecurring() {
 }
 
 export async function wipeDevice() {
+  if (isDemo) { location.reload(); return; }
   await kv.clear();
   channel?.postMessage('data');
   location.reload();
@@ -152,7 +165,7 @@ let running = null;
 let again = false;
 
 export function scheduleSync(delay = 0) {
-  if (!state.settings.sync) return;
+  if (isDemo || !state.settings.sync) return;
   clearTimeout(timer);
   timer = setTimeout(() => runSync().catch(() => {}), delay);
 }
@@ -208,6 +221,8 @@ export async function runSync({ manual = false } = {}) {
 }
 
 export async function connectSync({ repo, token }) {
+  if (isDemo) throw new Error('В демо-режиме синхронизация недоступна');
+  if (state.settings.shared?.repo.toLowerCase() === repo.toLowerCase()) throw new Error('Для личных данных нужен отдельный приватный репозиторий.');
   const client = createGitHubClient({ repo, token });
   await client.checkRepo();
   await saveSettings({ sync: { repo, token } });
