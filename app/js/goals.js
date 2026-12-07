@@ -25,6 +25,7 @@ import {
 } from './logic.js';
 import { firstGrapheme, showError } from './sheets.js';
 import { put, remove, restore, state } from './state.js';
+import { goalReminder, isDemo } from './experience.js';
 import { $, $$, closeSheet, confirmDialog, html, openSheet, raw, sheetIsOpen, toast } from './ui.js';
 
 const money = (kop, opts) => formatMoney(kop, opts);
@@ -61,8 +62,10 @@ export function renderGoals() {
   const goals = sortGoals(data.goals);
   const { from, to } = monthRange(ui.month);
   const month = savedInRange(data.goals, from, to);
+  const shared = !isDemo ? html`<button class="card shared-entry" type="button" data-action="shared"><span><b>Копим вместе</b><small>Общие цели и вклады участников</small></span><span aria-hidden="true">↗</span></button>` : '';
   if (!goals.length) {
     return html`
+      ${shared}
       <div class="empty">
         <div class="big">🐷</div>
         Здесь пока нет ни одной мечты.<br>Создай копилку: придумай цель, укажи её стоимость — и начинай откладывать.
@@ -82,6 +85,8 @@ export function renderGoals() {
       </div>
       <div class="progress" aria-hidden="true"><i style="width:${((sum.saved >= sum.target ? 1 : sum.saved / sum.target) * 100).toFixed(1)}%"></i></div>
     </div>
+    ${goalReminder(goals, state.settings.goalReminders)}
+    ${shared}
     <h3 class="section-title">Мои копилки · ${goals.length}</h3>
     <div class="list">${goals.map(goalRow)}</div>
     <p class="note">${month ? `За ${monthTitle(ui.month).toLowerCase()} отложено ${rub(month)}. ` : ''}Копилки не попадают в расходы и доходы — это отложенные деньги, а не потраченные.</p>`;
